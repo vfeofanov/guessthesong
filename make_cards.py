@@ -16,6 +16,7 @@ import os
 import sys
 
 import segno
+from reportlab.lib.colors import HexColor
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
@@ -119,6 +120,8 @@ def back_color(index):
 
 
 def draw_front(c, row, index, x, y, s, fonts):
+    c.setFillColor(row["_front_color"])
+    c.rect(x, y, s, s, stroke=0, fill=1)
     margin = s * 0.12
     draw_qr(c, card_url(row["_base"], row), x + margin, y + margin, s - 2 * margin)
     c.setFillColorRGB(0.6, 0.6, 0.6)
@@ -166,14 +169,21 @@ def main():
     parser.add_argument("--base-url", required=True, help="address of the player page, e.g. https://you.github.io/cards/")
     parser.add_argument("-o", "--output", default="cards.pdf")
     parser.add_argument("--size", type=float, default=65, help="card side in mm (default 65)")
+    parser.add_argument("--front-color", default="#F3F8FD",
+                        help="background of the QR sides as hex (default #F3F8FD); keep it light so the QR scans")
     parser.add_argument("--font", help="TrueType font for the backs (e.g. for Japanese/Chinese titles)")
     parser.add_argument("--bold-font", help="bold TrueType font (defaults to --font)")
     args = parser.parse_args()
 
     with open(args.songs, newline="", encoding="utf-8-sig") as f:
         rows = [r for r in csv.DictReader(f) if r.get("title", "").strip()]
+    try:
+        front_color = HexColor(args.front_color)
+    except ValueError:
+        sys.exit(f"Invalid --front-color: {args.front_color}")
     for r in rows:
         r["_base"] = args.base_url
+        r["_front_color"] = front_color
         if not (r.get("spotify_id") or r.get("deezer_id")):
             print(f"Warning: no Spotify or Deezer ID for {r['artist']} - {r['title']}; its QR code won't play anything.")
         year = str(r.get("year", "")).strip()

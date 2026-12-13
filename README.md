@@ -29,7 +29,7 @@ python3 -m venv .venv
 #    Fix "year", "artist" or "title" as needed (the "check" column itself is ignored).
 
 # d) Build the printable PDF:
-.venv/bin/python make_cards.py songs.csv --base-url https://<your-username>.github.io/<repo-name>/ -o cards.pdf
+.venv/bin/python make_cards.py songs.csv --base-url https://vfeofanov.github.io/guessthesong/ -o cards.pdf
 ```
 
 You can also write `songs.csv` by hand. Columns: `artist,title,year,spotify_id,deezer_id`.
