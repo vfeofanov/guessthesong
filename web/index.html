@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14141c">
+<title>Song Cards</title>
+<style>
+  :root {
+    --bg: #14141c; --panel: #1f1f2b; --text: #f2f2f7; --muted: #9a9aae;
+    --accent: #ff4f8b; --spotify: #1db954; --deezer: #a238ff; --error: #ff6b6b;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); }
+  header { width: 100%; max-width: 480px; display: flex; justify-content: space-between; align-items: center; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: 0.5px; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+  .icon-btn { background: none; font-size: 24px; padding: 6px; }
+
+  .switch { display: flex; background: var(--panel); border-radius: 999px; padding: 4px; margin: 18px 0 8px; }
+  .switch button { background: none; padding: 10px 22px; border-radius: 999px; font-weight: 600; color: var(--muted); }
+  .switch button.active[data-source="spotify"] { background: var(--spotify); color: #000; }
+  .switch button.active[data-source="deezer"] { background: var(--deezer); color: #fff; }
+  .hint { color: var(--muted); font-size: 13px; text-align: center; min-height: 18px; max-width: 480px; }
+
+  main { flex: 1; width: 100%; max-width: 480px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 22px; }
+  #play { width: 210px; height: 210px; border-radius: 50%; background: var(--accent);
+    font-size: 84px; display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 10px 40px rgba(255, 79, 139, 0.35); transition: transform 0.1s; }
+  #play:active { transform: scale(0.96); }
+  #play:disabled { background: var(--panel); box-shadow: none; color: var(--muted); }
+  #play.playing { animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 10px 70px rgba(255, 79, 139, 0.7); } }
+  .progress { width: 210px; height: 4px; background: var(--panel); border-radius: 2px; overflow: hidden; visibility: hidden; }
+  .progress div { height: 100%; width: 0; background: var(--accent); }
+  .row { display: flex; gap: 12px; }
+  .btn { background: var(--panel); padding: 14px 22px; border-radius: 14px; font-weight: 600; }
+  .btn.primary { background: var(--text); color: var(--bg); }
+  #status { min-height: 20px; text-align: center; font-size: 14px; color: var(--muted); padding: 0 8px; }
+  #status.error { color: var(--error); }
+
+  #scanner { position: fixed; inset: 0; background: #000; display: none; flex-direction: column;
+    align-items: center; justify-content: center; z-index: 10; }
+  #scanner.open { display: flex; }
+  #scanner video { width: 100%; height: 100%; object-fit: cover; }
+  #scanner .frame { position: absolute; width: 64vmin; height: 64vmin; border: 3px solid rgba(255,255,255,0.85);
+    border-radius: 18px; box-shadow: 0 0 0 9999px rgba(0,0,0,0.45); }
+  #scanner .close { position: absolute; bottom: max(28px, env(safe-area-inset-bottom)); }
+
+  #settings { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: none; z-index: 20;
+    align-items: flex-end; justify-content: center; }
+  #settings.open { display: flex; }
+  .sheet { background: var(--panel); width: 100%; max-width: 520px; border-radius: 20px 20px 0 0;
+    padding: 22px 20px max(24px, env(safe-area-inset-bottom)); max-height: 90vh; overflow-y: auto; }
+  .sheet h2 { margin: 0 0 4px; font-size: 18px; }
+  .sheet h3 { margin: 22px 0 6px; font-size: 15px; }
+  .sheet p { color: var(--muted); font-size: 13px; margin: 6px 0; line-height: 1.45; }
+  .sheet input, .sheet select { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #383848;
+    background: var(--bg); color: var(--text); font: inherit; margin: 6px 0; }
+  .sheet code { background: var(--bg); padding: 2px 6px; border-radius: 6px; word-break: break-all; font-size: 12px; }
+  .sheet .row { margin-top: 8px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎵 Song Cards</h1>
+  <button class="icon-btn" id="open-settings" aria-label="Settings">⚙️</button>
+</header>
+
+<div class="switch" role="tablist">
+  <button data-source="spotify">Spotify</button>
+  <button data-source="deezer">Deezer preview</button>
+</div>
+<div class="hint" id="source-hint"></div>
+
+<main>
+  <button id="play" disabled aria-label="Play or pause">▶</button>
+  <div class="progress" id="progress"><div></div></div>
+  <div id="status">Scan a card to start.</div>
+  <div class="row">
+    <button class="btn primary" id="scan">📷 Scan card</button>
+    <button class="btn" id="restart" disabled>↺ Restart</button>
+  </div>
+</main>
+
+<div id="scanner">
+  <video id="video" playsinline muted></video>
+  <div class="frame"></div>
+  <button class="btn close" id="close-scanner">Cancel</button>
+</div>
+
+<div id="settings">
+  <div class="sheet">
+    <h2>Settings</h2>
+    <p>Deezer preview mode needs no setup: it plays a 30-second clip. Spotify mode plays full songs but needs Spotify Premium and a one-time setup.</p>
+
+    <h3>Spotify</h3>
+    <p>1. Create an app at <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> (tick "Web API" and "Web Playback SDK").</p>
+    <p>2. Add this exact Redirect URI to the app: <code id="redirect-uri"></code></p>
+    <p>3. Paste the app's Client ID here and connect:</p>
+    <input id="client-id" placeholder="Spotify Client ID" autocomplete="off" spellcheck="false">
+    <div class="row">
+      <button class="btn primary" id="connect">Connect Spotify</button>
+      <button class="btn" id="disconnect">Disconnect</button>
+    </div>
+    <p id="spotify-state"></p>
+
+    <h3>Play on</h3>
+    <p>On a computer, songs can play right in this browser. On a phone, open the Spotify app once (play and pause anything), then refresh and pick the phone. Keep this page in front: the Spotify app and lock screen show the song name.</p>
+    <select id="device"></select>
+    <div class="row"><button class="btn" id="refresh-devices">Refresh devices</button></div>
+
+    <div class="row" style="margin-top:24px"><button class="btn primary" id="close-settings">Done</button></div>
+  </div>
+</div>
+
+<audio id="audio" preload="auto"></audio>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+<script>
+"use strict";
+
+const SCOPES = "streaming user-read-email user-read-private user-read-playback-state user-modify-playback-state";
+const REDIRECT_URI = location.origin + location.pathname;
+const $ = (id) => document.getElementById(id);
+const store = {
+  get: (k, d = null) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
+  del: (k) => localStorage.removeItem(k),
+};
+
+const state = {
+  source: store.get("source", "deezer"),
+  card: null,          // { s: spotifyId, d: deezerId }
+  playingSource: null, // which source the current card actually plays from
+  playing: false,
+  note: "",           // shown when a card falls back to the other source
+  sdkPlayer: null,
+  sdkDeviceId: null,
+};
+
+// ---------- UI ----------
+
+function setStatus(text, isError = false) {
+  $("status").textContent = text;
+  $("status").classList.toggle("error", isError);
+}
+
+function setPlaying(playing) {
+  state.playing = playing;
+  $("play").textContent = playing ? "⏸" : "▶";
+  $("play").classList.toggle("playing", playing);
+}
+
+function renderSource() {
+  document.querySelectorAll(".switch button").forEach((b) =>
+    b.classList.toggle("active", b.dataset.source === state.source));
+  let hint = "30-second clips, no account needed.";
+  if (state.source === "spotify") {
+    hint = spotifyConnected() ? "Full songs via Spotify Premium." : "Not connected yet: open ⚙️ settings.";
+  }
+  $("source-hint").textContent = hint;
+}
+
+async function selectSource(source) {
+  if (source === state.source) return;
+  await stopAll();
+  state.source = source;
+  store.set("source", source);
+  renderSource();
+  if (source === "spotify" && !spotifyConnected()) openSettings();
+  if (state.card) await loadCard(state.card);
+}
+
+function openSettings() {
+  $("client-id").value = store.get("clientId", "");
+  $("redirect-uri").textContent = REDIRECT_URI;
+  renderSpotifyState();
+  $("settings").classList.add("open");
+  if (spotifyConnected()) refreshDevices();
+}
+
+// ---------- card parsing ----------
+
+function parseCard(text) {
+  text = (text || "").trim();
+  const card = {};
+  const sp = text.match(/(?:open\.spotify\.com\/(?:intl-\w+\/)?track\/|spotify:track:)([A-Za-z0-9]{22})/);
+  if (sp) card.s = sp[1];
+  const dz = text.match(/deezer\.com\/(?:\w+\/)?track\/(\d+)/);
+  if (dz) card.d = dz[1];
+  const hashOrQuery = text.includes("#") ? text.split("#")[1] : (text.split("?")[1] || "");
+  const params = new URLSearchParams(hashOrQuery);
+  if (params.get("s")) card.s = params.get("s");
+  if (params.get("d")) card.d = params.get("d");
+  return card.s || card.d ? card : null;
+}
+
+// ---------- playback ----------
+
+async function loadCard(card) {
+  state.card = card;
+  await stopAll();
+  $("play").disabled = true;
+  $("restart").disabled = true;
+
+  let source = state.source;
+  state.note = "";
+  if (source === "spotify" && !card.s) {
+    if (!card.d) return setStatus("This card has no playable song.", true);
+    source = "deezer";
+    state.note = "No Spotify version: playing the Deezer preview.";
+  } else if (source === "spotify" && !spotifyConnected()) {
+    if (!card.d) return setStatus("Connect Spotify in ⚙️ settings to play this card.", true);
+    source = "deezer";
+    state.note = "Spotify isn't connected: playing the Deezer preview.";
+  } else if (source === "deezer" && !card.d) {
+    if (!(card.s && spotifyConnected())) return setStatus("This card has no Deezer version. Switch to Spotify.", true);
+    source = "spotify";
+    state.note = "No Deezer version: playing on Spotify.";
+  }
+  setStatus("Loading…");
+  state.playingSource = source;
+
+  try {
+    if (source === "deezer") {
+      const track = await deezerTrack(card.d);
+      if (!track || track.error || !track.preview) throw new Error("This song isn't available on Deezer.");
+      $("audio").src = track.preview;
+      $("audio").load();
+    }
+    $("play").disabled = false;
+    $("restart").disabled = false;
+    await play(true);
+  } catch (e) {
+    setStatus(e.message || String(e), true);
+  }
+}
+
+async function play(fromStart = false) {
+  try {
+    if (state.playingSource === "deezer") {
+      const audio = $("audio");
+      if (fromStart) audio.currentTime = 0;
+      await audio.play();
+    } else {
+      await spotifyPlay(fromStart);
+    }
+    setPlaying(true);
+    setStatus(state.note || "Playing. Guess the year!");
+  } catch (e) {
+    setPlaying(false);
+    if (e && e.name === "NotAllowedError") setStatus("Tap ▶ to play.");
+    else setStatus(e.message || String(e), true);
+  }
+}
+
+async function pause() {
+  try {
+    if (state.playingSource === "deezer") $("audio").pause();
+    else await spotifyApi("PUT", "/me/player/pause");
+  } catch (e) { /* already paused */ }
+  setPlaying(false);
+  setStatus("Paused.");
+}
+
+async function stopAll() {
+  if (!$("audio").paused) $("audio").pause();
+  if (state.playing && state.playingSource === "spotify") {
+    try { await spotifyApi("PUT", "/me/player/pause"); } catch (e) { /* ignore */ }
+  }
+  setPlaying(false);
+  $("progress").style.visibility = "hidden";
+}
+
+$("audio").addEventListener("timeupdate", () => {
+  const a = $("audio");
+  if (!a.duration) return;
+  $("progress").style.visibility = "visible";
+  $("progress").firstElementChild.style.width = (100 * a.currentTime / a.duration) + "%";
+});
+$("audio").addEventListener("ended", () => { setPlaying(false); setStatus("Clip finished. ↺ to hear it again."); });
+
+// ---------- Deezer ----------
+
+function deezerTrack(id) {
+  // Deezer's API has no CORS headers, but it supports JSONP.
+  return new Promise((resolve, reject) => {
+    const cb = "dz_" + Math.random().toString(36).slice(2);
+    const script = document.createElement("script");
+    const timer = setTimeout(() => { cleanup(); reject(new Error("Deezer didn't respond. Check your connection.")); }, 10000);
+    function cleanup() { clearTimeout(timer); delete window[cb]; script.remove(); }
+    window[cb] = (data) => { cleanup(); resolve(data); };
+    script.onerror = () => { cleanup(); reject(new Error("Couldn't reach Deezer.")); };
+    script.src = `https://api.deezer.com/track/${encodeURIComponent(id)}?output=jsonp&callback=${cb}`;
+    document.head.appendChild(script);
+  });
+}
+
+// ---------- Spotify auth (PKCE, no server needed) ----------
+
+function spotifyConnected() { return !!store.get("spotifyToken"); }
+
+function base64url(bytes) {
+  return btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function connectSpotify() {
+  const clientId = $("client-id").value.trim();
+  if (!clientId) return alert("Paste your Spotify Client ID first.");
+  store.set("clientId", clientId);
+  const verifier = base64url(crypto.getRandomValues(new Uint8Array(48)));
+  const challenge = base64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  sessionStorage.setItem("pkceVerifier", verifier);
+  if (state.card) sessionStorage.setItem("pendingCard", JSON.stringify(state.card));
+  const params = new URLSearchParams({
+    client_id: clientId, response_type: "code", redirect_uri: REDIRECT_URI,
+    code_challenge_method: "S256", code_challenge: challenge, scope: SCOPES,
+  });
+  location.href = "https://accounts.spotify.com/authorize?" + params;
+}
+
+async function tokenRequest(body) {
+  const res = await fetch("https://accounts.spotify.com/api/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: store.get("clientId"), ...body }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error("Spotify login failed: " + (data.error_description || data.error));
+  const old = store.get("spotifyToken", {});
+  store.set("spotifyToken", {
+    access: data.access_token,
+    refresh: data.refresh_token || old.refresh,
+    expires: Date.now() + (data.expires_in - 60) * 1000,
+  });
+}
+
+async function handleSpotifyRedirect() {
+  const params = new URLSearchParams(location.search);
+  if (!params.has("code") && !params.has("error")) return;
+  history.replaceState(null, "", REDIRECT_URI);
+  if (params.get("error")) return setStatus("Spotify login was cancelled.", true);
+  await tokenRequest({
+    grant_type: "authorization_code", code: params.get("code"),
+    redirect_uri: REDIRECT_URI, code_verifier: sessionStorage.getItem("pkceVerifier"),
+  });
+  state.source = "spotify";
+  store.set("source", "spotify");
+}
+
+async function accessToken() {
+  const token = store.get("spotifyToken");
+  if (!token) throw new Error("Connect Spotify in ⚙️ settings.");
+  if (Date.now() > token.expires) {
+    try { await tokenRequest({ grant_type: "refresh_token", refresh_token: token.refresh }); }
+    catch (e) { store.del("spotifyToken"); renderSource(); throw new Error("Spotify session expired. Connect again in ⚙️ settings."); }
+  }
+  return store.get("spotifyToken").access;
+}
+
+async function spotifyApi(method, path, body) {
+  const res = await fetch("https://api.spotify.com/v1" + path, {
+    method,
+    headers: { Authorization: "Bearer " + await accessToken(), "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 204 || res.status === 202) return null;
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const err = new Error((data && data.error && data.error.message) || "Spotify error " + res.status);
+    err.status = res.status;
+    err.reason = data && data.error && data.error.reason;
+    throw err;
+  }
+  return data;
+}
+
+// ---------- Spotify playback ----------
+
+function loadSdk() {
+  if (!spotifyConnected() || window.Spotify || document.getElementById("spotify-sdk")) return;
+  window.onSpotifyWebPlaybackSDKReady = () => {
+    const player = new Spotify.Player({
+      name: "Song Cards (this browser)",
+      getOAuthToken: (cb) => accessToken().then(cb).catch(() => {}),
+      volume: 0.9,
+    });
+    player.addListener("ready", ({ device_id }) => {
+      state.sdkDeviceId = device_id;
+      if (!store.get("deviceId")) store.set("deviceId", device_id);
+      if ($("settings").classList.contains("open")) refreshDevices();
+    });
+    player.addListener("not_ready", () => { state.sdkDeviceId = null; });
+    // Mobile browsers aren't supported by the SDK; the phone's Spotify app is used instead.
+    player.addListener("initialization_error", () => {});
+    player.addListener("player_state_changed", (s) => {
+      if (s && state.playingSource === "spotify" && store.get("deviceId") === state.sdkDeviceId) setPlaying(!s.paused);
+    });
+    player.connect();
+    state.sdkPlayer = player;
+  };
+  const script = document.createElement("script");
+  script.id = "spotify-sdk";
+  script.src = "https://sdk.scdn.co/spotify-player.js";
+  document.head.appendChild(script);
+}
+
+async function pickDevice() {
+  const saved = store.get("deviceId");
+  const { devices } = await spotifyApi("GET", "/me/player/devices");
+  if (saved && devices.some((d) => d.id === saved)) return saved;
+  const choice = devices.find((d) => d.id === state.sdkDeviceId) || devices.find((d) => d.is_active) || devices[0];
+  if (!choice) {
+    throw new Error("No Spotify device found. Open the Spotify app on this phone (play and pause anything), then try again.");
+  }
+  store.set("deviceId", choice.id);
+  return choice.id;
+}
+
+async function spotifyPlay(fromStart) {
+  if (state.sdkPlayer) state.sdkPlayer.activateElement();
+  const device = await pickDevice();
+  const query = "?device_id=" + encodeURIComponent(device);
+  try {
+    if (fromStart) await spotifyApi("PUT", "/me/player/play" + query, { uris: ["spotify:track:" + state.card.s] });
+    else await spotifyApi("PUT", "/me/player/play" + query);
+  } catch (e) {
+    if (e.status === 404) {
+      store.del("deviceId");
+      throw new Error("The Spotify device went to sleep. Open the Spotify app, then tap ▶ again.");
+    }
+    if (e.status === 403 && e.reason === "PREMIUM_REQUIRED") throw new Error("Spotify mode needs a Premium account.");
+    throw e;
+  }
+}
+
+async function refreshDevices() {
+  const select = $("device");
+  select.innerHTML = "<option>Loading…</option>";
+  try {
+    const { devices } = await spotifyApi("GET", "/me/player/devices");
+    const saved = store.get("deviceId");
+    select.innerHTML = "";
+    if (!devices.length) select.innerHTML = "<option value=''>No devices: open the Spotify app</option>";
+    for (const d of devices) {
+      const opt = document.createElement("option");
+      opt.value = d.id;
+      opt.textContent = `${d.name} (${d.type.toLowerCase()})`;
+      opt.selected = d.id === saved;
+      select.appendChild(opt);
+    }
+    if (devices.length && !devices.some((d) => d.id === saved)) store.set("deviceId", select.value);
+  } catch (e) {
+    select.innerHTML = `<option value=''>${spotifyConnected() ? e.message : "Connect Spotify first"}</option>`;
+  }
+}
+
+function renderSpotifyState() {
+  $("spotify-state").textContent = spotifyConnected() ? "✅ Connected." : "Not connected.";
+}
+
+// ---------- QR scanner ----------
+
+let scanStream = null;
+let detector = null;
+
+async function openScanner() {
+  if (state.sdkPlayer) state.sdkPlayer.activateElement();
+  // Playing and pausing during a tap lets later clips start without another tap on iOS.
+  const audio = $("audio");
+  if (audio.paused) audio.play().then(() => audio.pause()).catch(() => {});
+  await stopAll();
+  try {
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+  } catch (e) {
+    return setStatus("Camera not available. Allow camera access, or scan with the phone's camera app.", true);
+  }
+  if ("BarcodeDetector" in window) {
+    try { detector = new BarcodeDetector({ formats: ["qr_code"] }); } catch (e) { detector = null; }
+  }
+  const video = $("video");
+  video.srcObject = scanStream;
+  await video.play();
+  $("scanner").classList.add("open");
+  requestAnimationFrame(scanFrame);
+}
+
+function closeScanner() {
+  $("scanner").classList.remove("open");
+  if (scanStream) scanStream.getTracks().forEach((t) => t.stop());
+  scanStream = null;
+}
+
+const scanCanvas = document.createElement("canvas");
+const scanCtx = scanCanvas.getContext("2d", { willReadFrequently: true });
+
+async function scanFrame() {
+  if (!scanStream) return;
+  const video = $("video");
+  if (video.readyState >= 2) {
+    let text = null;
+    if (detector) {
+      try { const codes = await detector.detect(video); if (codes.length) text = codes[0].rawValue; } catch (e) { detector = null; }
+    } else if (window.jsQR) {
+      const scale = Math.min(1, 640 / video.videoWidth);
+      scanCanvas.width = video.videoWidth * scale;
+      scanCanvas.height = video.videoHeight * scale;
+      scanCtx.drawImage(video, 0, 0, scanCanvas.width, scanCanvas.height);
+      const img = scanCtx.getImageData(0, 0, scanCanvas.width, scanCanvas.height);
+      const code = jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" });
+      if (code) text = code.data;
+    }
+    if (text) {
+      const card = parseCard(text);
+      if (card) {
+        closeScanner();
+        if (navigator.vibrate) navigator.vibrate(80);
+        return loadCard(card);
+      }
+    }
+  }
+  requestAnimationFrame(scanFrame);
+}
+
+// ---------- keep the screen on ----------
+
+let wakeLock = null;
+async function keepAwake() {
+  try { if ("wakeLock" in navigator && !wakeLock) wakeLock = await navigator.wakeLock.request("screen"); } catch (e) { /* ignore */ }
+  if (wakeLock) wakeLock.addEventListener("release", () => { wakeLock = null; }, { once: true });
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") keepAwake(); });
+
+// ---------- wiring ----------
+
+document.querySelectorAll(".switch button").forEach((b) => b.addEventListener("click", () => selectSource(b.dataset.source)));
+$("play").addEventListener("click", () => { keepAwake(); state.playing ? pause() : play(); });
+$("restart").addEventListener("click", () => play(true));
+$("scan").addEventListener("click", () => { keepAwake(); openScanner(); });
+$("close-scanner").addEventListener("click", closeScanner);
+$("open-settings").addEventListener("click", openSettings);
+$("close-settings").addEventListener("click", () => { $("settings").classList.remove("open"); renderSource(); });
+$("connect").addEventListener("click", connectSpotify);
+$("disconnect").addEventListener("click", () => {
+  store.del("spotifyToken"); store.del("deviceId");
+  renderSpotifyState(); renderSource(); refreshDevices();
+});
+$("refresh-devices").addEventListener("click", refreshDevices);
+$("device").addEventListener("change", (e) => { if (e.target.value) store.set("deviceId", e.target.value); });
+
+(async function init() {
+  try { await handleSpotifyRedirect(); } catch (e) { setStatus(e.message, true); }
+  renderSource();
+  loadSdk();
+
+  // Cards scanned with the phone's own camera app open this page with the song in the #hash.
+  let card = parseCard(location.href);
+  const pending = sessionStorage.getItem("pendingCard");
+  if (!card && pending) card = JSON.parse(pending);
+  sessionStorage.removeItem("pendingCard");
+  if (location.hash) history.replaceState(null, "", REDIRECT_URI);
+  if (card) {
+    await loadCard(card);
+  }
+})();
+</script>
+</body>
+</html>

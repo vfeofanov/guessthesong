@@ -1,0 +1,5 @@
+.venv/
+.api_cache.json
+__pycache__/
+cards.pdf
+.DS_Store

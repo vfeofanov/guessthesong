@@ -1,0 +1,4 @@
+requests
+urllib3<2
+reportlab<5
+segno
